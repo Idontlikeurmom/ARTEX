@@ -90,6 +90,9 @@ func applyLLMAgentInstructions(pg *db.DB, profileID int64, req llm.CompletionReq
 		return req
 	}
 	req.System = append([]string{segments[0]}, req.System...)
+	if req.DynamicBoundary > 0 {
+		req.DynamicBoundary++
+	}
 	req.System = append(req.System, segments[1:]...)
 	return req
 }
