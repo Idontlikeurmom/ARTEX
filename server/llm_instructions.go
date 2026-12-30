@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"iter"
 	"net/url"
 	"strings"
 
@@ -88,14 +90,35 @@ func prependLLMInstructionSegments(req llm.CompletionRequest, segments []string)
 	return req
 }
 
-func applyLLMAgentInstructions(pg *db.DB, profileID int64, req llm.CompletionRequest) llm.CompletionRequest {
-	if pg == nil || profileID <= 0 {
-		return req
-	}
-	profile, err := pg.ProfileByID(profileID)
-	if err != nil || profile == nil {
+func applyLLMAgentInstructions(pg *db.DB, profile *db.LLMProfile, req llm.CompletionRequest) llm.CompletionRequest {
+	if pg == nil || profile == nil || profile.ID <= 0 {
 		return req
 	}
 	profileText, apiText := profileLLMInstructions(pg, profile)
 	return prependLLMInstructionSegments(req, llmInstructionSystemSegments(apiText, profileText))
+}
+
+// llmInstructionProvider decorates every request made through a saved profile,
+// including task agents and the interactive chat agent. Resolving instructions at
+// call time means edits to shared API instructions take effect without rebuilding
+// provider or agent caches.
+type llmInstructionProvider struct {
+	pg      *db.DB
+	profile *db.LLMProfile
+	next    llm.Provider
+}
+
+func (p *llmInstructionProvider) Stream(ctx context.Context, req llm.CompletionRequest) iter.Seq2[llm.StreamEvent, error] {
+	return p.next.Stream(ctx, applyLLMAgentInstructions(p.pg, p.profile, req))
+}
+
+func (p *llmInstructionProvider) Complete(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
+	return p.next.Complete(ctx, applyLLMAgentInstructions(p.pg, p.profile, req))
+}
+
+func wrapLLMAgentInstructions(pg *db.DB, profile *db.LLMProfile, next llm.Provider) llm.Provider {
+	if pg == nil || profile == nil || next == nil {
+		return next
+	}
+	return &llmInstructionProvider{pg: pg, profile: profile, next: next}
 }
