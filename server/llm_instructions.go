@@ -76,16 +76,7 @@ func llmInstructionSystemSegments(apiText, profileText string) []string {
 	}
 }
 
-func applyLLMAgentInstructions(pg *db.DB, profileID int64, req llm.CompletionRequest) llm.CompletionRequest {
-	if pg == nil || profileID <= 0 {
-		return req
-	}
-	profile, err := pg.ProfileByID(profileID)
-	if err != nil || profile == nil {
-		return req
-	}
-	profileText, apiText := profileLLMInstructions(pg, profile)
-	segments := llmInstructionSystemSegments(apiText, profileText)
+func prependLLMInstructionSegments(req llm.CompletionRequest, segments []string) llm.CompletionRequest {
 	if len(segments) == 0 {
 		return req
 	}
@@ -95,4 +86,16 @@ func applyLLMAgentInstructions(pg *db.DB, profileID int64, req llm.CompletionReq
 	}
 	req.System = append(req.System, segments[1:]...)
 	return req
+}
+
+func applyLLMAgentInstructions(pg *db.DB, profileID int64, req llm.CompletionRequest) llm.CompletionRequest {
+	if pg == nil || profileID <= 0 {
+		return req
+	}
+	profile, err := pg.ProfileByID(profileID)
+	if err != nil || profile == nil {
+		return req
+	}
+	profileText, apiText := profileLLMInstructions(pg, profile)
+	return prependLLMInstructionSegments(req, llmInstructionSystemSegments(apiText, profileText))
 }
