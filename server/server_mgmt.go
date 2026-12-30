@@ -2362,7 +2362,13 @@ func (s *Server) pgListProfiles(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"profiles": llmProfileDTOs(ps)})
+	dtos := llmProfileDTOs(ps)
+	for i, profile := range ps {
+		profileText, apiText := profileLLMInstructions(pg, profile)
+		dtos[i].AgentInstructions = profileText
+		dtos[i].APIInstructions = apiText
+	}
+	writeJSON(w, 200, map[string]any{"profiles": dtos})
 }
 
 func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
@@ -2387,6 +2393,8 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 		Streaming             *bool   `json:"streaming"`
 		ExtraBody             *string `json:"extra_body"`
 		RequestTimeoutSeconds *int    `json:"request_timeout_seconds"`
+		AgentInstructions     *string `json:"agent_instructions"`
+		AgentInstructionsScope string `json:"agent_instructions_scope"`
 		// Prices shadow the embedded fields so an omitted one keeps the stored
 		// value instead of resetting it to 0 (every save rewrites all four).
 		PriceInputPerM      *float64 `json:"price_input_per_m"`
@@ -2397,6 +2405,16 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	if err := decode(w, r, &body); err != nil {
 		writeErr(w, 400, err.Error())
 		return
+	}
+	if body.AgentInstructions != nil {
+		if len(*body.AgentInstructions) > maxLLMAgentInstructionsBytes {
+			writeErr(w, 400, "AGENTS.md instructions must be 64 KiB or smaller")
+			return
+		}
+		if body.AgentInstructionsScope != "" && body.AgentInstructionsScope != "profile" && body.AgentInstructionsScope != "api" {
+			writeErr(w, 400, "agent_instructions_scope must be 'profile' or 'api'")
+			return
+		}
 	}
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
@@ -2548,6 +2566,20 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	if body.AgentInstructions != nil {
+		scope := body.AgentInstructionsScope
+		if scope == "" {
+			scope = "profile"
+		}
+		key := llmProfileInstructionsKey(id)
+		if scope == "api" {
+			key = llmAPIInstructionsKey(p.Format, p.BaseURL)
+		}
+		if err := pg.SetSetting(key, *body.AgentInstructions); err != nil {
+			writeErr(w, 500, "profile saved but instructions could not be saved: "+err.Error())
+			return
+		}
+	}
 	// Even a standby edit can change the active failover chain.
 	writeJSON(w, 200, map[string]any{
 		"id":                      id,
@@ -2618,6 +2650,7 @@ func (s *Server) pgDeleteProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	_ = pg.SetSetting(llmProfileInstructionsKey(id), "") // remove profile-only instructions; shared API instructions remain
 	s.invalidateProfileAgents() // drop cached agents for the removed profile
 	s.llmHealth.Reset(id)       // its breaker state is meaningless now (row is FK-cascaded away)
 	s.restoreTasksAfterProfileDelete(pg)

@@ -1364,6 +1364,9 @@ export interface LLMProfile {
   request_timeout_seconds?: number;
   // JSON object merged into top-level OpenAI Responses requests.
   extra_body?: string;
+  // Operator instructions are stored separately for this profile and its shared API route.
+  agent_instructions?: string;
+  api_agent_instructions?: string;
   // Custom routing header name; session_header_mode controls whether it is used.
   session_header_key?: string;
   // Custom User-Agent: when non-empty, every outbound LLM request overrides its User-Agent header with this value. "" = do not override (keep the default UA).

@@ -1577,6 +1577,8 @@ export const api = {
     max_tokens_field?: string; // ""=max_tokens (default) | "max_completion_tokens" (openai format only)
     request_timeout_seconds?: number; // 0 = inherit server limits, -1 = no timeout, >0 = seconds
     extra_body?: string; // JSON object merged into top-level OpenAI Responses requests
+    agent_instructions?: string; // AGENTS.md text; stored at the selected scope
+    agent_instructions_scope?: "profile" | "api";
     session_header_mode?: LLMProfile["session_header_mode"];
     session_recovery_mode?: LLMProfile["session_recovery_mode"];
     prompt_cache_key_mode?: LLMProfile["prompt_cache_key_mode"];
