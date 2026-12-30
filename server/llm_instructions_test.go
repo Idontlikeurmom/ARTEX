@@ -19,6 +19,9 @@ func TestLLMAPIInstructionsKeyNormalizesEndpoint(t *testing.T) {
 	if a == llmAPIInstructionsKey("openai", "https://other.example.com/v1") {
 		t.Fatal("different API endpoints must not share instructions")
 	}
+	if a != llmAPIInstructionsKey("openai", "https://api.example.com/v1?model=one#fragment") {
+		t.Fatal("query strings and fragments must not split shared API instructions")
+	}
 }
 
 func TestLLMInstructionSystemSegmentsKeepPlatformGuardLast(t *testing.T) {
