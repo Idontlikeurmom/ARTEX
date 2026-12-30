@@ -3,6 +3,8 @@ package server
 import (
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/norma/llm"
 )
 
 func TestLLMAPIInstructionsKeyNormalizesEndpoint(t *testing.T) {
@@ -40,5 +42,28 @@ func TestLLMInstructionSystemSegmentsKeepPlatformGuardLast(t *testing.T) {
 func TestLLMInstructionSystemSegmentsEmptyWhenUnset(t *testing.T) {
 	if got := llmInstructionSystemSegments("", ""); got != nil {
 		t.Fatalf("expected no added system segments when unset, got %#v", got)
+	}
+}
+
+func TestPrependLLMInstructionSegmentsPreservesPromptBoundary(t *testing.T) {
+	req := llm.CompletionRequest{
+		System: []string{"static ARTEX prompt", "dynamic task context"},
+		DynamicBoundary: 1,
+	}
+	got := prependLLMInstructionSegments(req, llmInstructionSystemSegments("shared", "profile"))
+	if got.DynamicBoundary != 2 {
+		t.Fatalf("dynamic boundary should shift with the prepended segment, got %d", got.DynamicBoundary)
+	}
+	if len(got.System) != 4 {
+		t.Fatalf("expected instructions, original prompt, and final guard; got %#v", got.System)
+	}
+	if !strings.Contains(got.System[0], "shared") || !strings.Contains(got.System[0], "profile") {
+		t.Fatalf("custom instructions should be prepended: %#v", got.System)
+	}
+	if got.System[1] != "static ARTEX prompt" || got.System[2] != "dynamic task context" {
+		t.Fatalf("original prompt segments must retain their order: %#v", got.System)
+	}
+	if !strings.Contains(got.System[3], "non-overridable") {
+		t.Fatalf("final platform guard should remain last: %#v", got.System)
 	}
 }
