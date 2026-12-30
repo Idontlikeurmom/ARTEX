@@ -2364,8 +2364,9 @@ func (s *Server) pgListProfiles(w http.ResponseWriter, r *http.Request) {
 	}
 	dtos := llmProfileDTOs(ps)
 	for i, profile := range ps {
-		dtos[i].AgentInstructions, _ = profileLLMInstructions(pg, profile)
-		_, dtos[i].APIInstructions = profileLLMInstructions(pg, profile)
+		profileText, apiText := profileLLMInstructions(pg, profile)
+		dtos[i].AgentInstructions = profileText
+		dtos[i].APIInstructions = apiText
 	}
 	writeJSON(w, 200, map[string]any{"profiles": dtos})
 }
@@ -2649,6 +2650,7 @@ func (s *Server) pgDeleteProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	_ = pg.SetSetting(llmProfileInstructionsKey(id), "") // remove profile-only instructions; shared API instructions remain
 	s.invalidateProfileAgents() // drop cached agents for the removed profile
 	s.llmHealth.Reset(id)       // its breaker state is meaningless now (row is FK-cascaded away)
 	s.restoreTasksAfterProfileDelete(pg)
