@@ -397,6 +397,9 @@ function profileFormOf(profile: LLMProfile | null): ProfileForm {
     requestTimeout: profileTimeoutInput(profile),
     ...profileAffinityModes(profile),
     extraBody: profile?.extra_body ?? "{}",
+    agentInstructionsScope: "profile",
+    agentInstructionsProfile: profile?.agent_instructions ?? "",
+    agentInstructionsAPI: profile?.api_agent_instructions ?? "",
     sessionHeaderKey: profile?.session_header_key ?? "",
     userAgent: profile?.user_agent ?? "",
     customHeaders: "",
@@ -460,6 +463,9 @@ function ProfileSheet({
     maxTokensField,
     requestTimeout,
     extraBody,
+    agentInstructionsScope,
+    agentInstructionsProfile,
+    agentInstructionsAPI,
     sessionHeaderMode,
     sessionRecoveryMode,
     promptCacheKeyMode,
@@ -724,6 +730,8 @@ function ProfileSheet({
       max_tokens_field: format === "openai" ? toStore(maxTokensField) : "",
       request_timeout_seconds: profileTimeoutUpdate(profile, timeoutSeconds),
       extra_body: requestExtraBody,
+      agent_instructions_scope: agentInstructionsScope,
+      agent_instructions: agentInstructionsScope === "api" ? agentInstructionsAPI : agentInstructionsProfile,
       session_header_key: sessionHeaderKey.trim(),
       user_agent: userAgent.trim(),
       custom_headers: format === "bedrock-gateway" ? customHeaders : "",
@@ -764,6 +772,65 @@ function ProfileSheet({
       {/* Keep the retry inputs' local text and the cache preview mounted when collapsed. */}
       <CollapsibleContent forceMount className="data-[state=closed]:hidden">
         <div className="flex flex-col gap-4 pt-4">
+          <div className="grid gap-2">
+            <Label htmlFor="p-agent-instructions">{t("Agent instructions (AGENTS.md)")}</Label>
+            <Select
+              value={agentInstructionsScope}
+              onValueChange={(value) => setField({ agentInstructionsScope: value as "profile" | "api" })}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="profile">{t("Only this LLM")}</SelectItem>
+                <SelectItem value="api">{t("All models using this API")}</SelectItem>
+              </SelectContent>
+            </Select>
+            <textarea
+              id="p-agent-instructions"
+              className="min-h-36 w-full rounded-md border bg-background px-3 py-2 font-mono text-sm"
+              placeholder={t("Paste your AGENTS.md instructions here…")}
+              value={agentInstructionsScope === "api" ? agentInstructionsAPI : agentInstructionsProfile}
+              onChange={(event) =>
+                setField(
+                  agentInstructionsScope === "api"
+                    ? { agentInstructionsAPI: event.target.value }
+                    : { agentInstructionsProfile: event.target.value },
+                )
+              }
+              spellCheck={false}
+            />
+            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+              <input
+                type="file"
+                accept=".md,text/markdown,text/plain"
+                className="max-w-64 text-xs"
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  if (file.size > 64 * 1024) {
+                    toast.error(t("AGENTS.md must be 64 KiB or smaller"));
+                    return;
+                  }
+                  try {
+                    const text = await file.text();
+                    setField(
+                      agentInstructionsScope === "api"
+                        ? { agentInstructionsAPI: text }
+                        : { agentInstructionsProfile: text },
+                    );
+                  } catch {
+                    toast.error(t("Could not read the AGENTS.md file"));
+                  }
+                }}
+              />
+            </label>
+            <p className="text-muted-foreground text-xs">
+              {t("Upload an AGENTS.md file or paste its contents. API-wide instructions are shared by profiles using the same provider endpoint; profile instructions apply only to this LLM. ARTEX safety and authorization controls always take priority.")}
+            </p>
+          </div>
+
           {format === "openai-responses" && (
             <div className="grid gap-2">
               <Label htmlFor="p-extra-body">{t("Extra arguments (JSON)")}</Label>
