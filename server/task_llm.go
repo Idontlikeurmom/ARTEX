@@ -187,6 +187,7 @@ type taskLLMStreamHooks struct {
 	// is not already the failover Pool (the chain, a bound agent, the global
 	// profile). Optional: test literals leave it nil and the call sites skip it.
 	recordHealth func(ctx context.Context, profileID int64, stream, committed bool, err error)
+	prepareRequest func(taskLLMSelection, llm.CompletionRequest) llm.CompletionRequest
 }
 
 // healthIDFor returns the profile whose breaker state a call on this provider
@@ -347,6 +348,9 @@ func (r *taskLLMRuntime) streamHooks() taskLLMStreamHooks {
 		transition: func(selection taskLLMSelection, transition db.TaskLLMTransition, cause error) {
 			r.s.emitTaskLLMTransition(selection.task, transition, cause)
 		},
+		prepareRequest: func(selection taskLLMSelection, req llm.CompletionRequest) llm.CompletionRequest {
+			return applyLLMAgentInstructions(r.s.m.pg, selection.sourceID, req)
+		},
 	}
 }
 
@@ -387,6 +391,9 @@ func completeTaskLLM(ctx context.Context, taskID string, req llm.CompletionReque
 		// stays on same-provider retries but never follows a failover to the
 		// next profile, which gets the original req.
 		selReq := selection.escalation.request(req)
+		if hooks.prepareRequest != nil {
+			selReq = hooks.prepareRequest(selection, selReq)
+		}
 		retries, backoffOf := sameProviderRetryPolicy(selection.retry)
 		for attempt := 0; ; attempt++ {
 			msg, sr, usage, callErr = selection.provider.Complete(ctx, selReq)
@@ -526,7 +533,11 @@ func streamTaskLLM(ctx context.Context, taskID string, req llm.CompletionRequest
 				pending = nil
 				streamErr = nil
 				attemptUsage = llm.Usage{}
-				for event, err := range selection.provider.Stream(ctx, selection.escalation.request(req)) {
+				streamReq := selection.escalation.request(req)
+				if hooks.prepareRequest != nil {
+					streamReq = hooks.prepareRequest(selection, streamReq)
+				}
+				for event, err := range selection.provider.Stream(ctx, streamReq) {
 					if err != nil {
 						streamErr = err
 						break
