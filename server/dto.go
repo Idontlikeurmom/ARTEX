@@ -739,6 +739,8 @@ type LLMProfileDTO struct {
 	// LLM response header and idle read timeout in seconds: 0 = inherit server limits, -1 = no timeout, >0 = seconds.
 	RequestTimeoutSeconds int    `json:"request_timeout_seconds"`
 	ExtraBody             string `json:"extra_body"`
+	AgentInstructions     string `json:"agent_instructions"`
+	APIInstructions       string `json:"api_agent_instructions"`
 	// Custom session header name: when non-empty, every request carries this HTTP header,
 	// its value = the current session/intent's session id. '' = do not send. For gateways that key prompt caching/sticky routing off a session-id header.
 	SessionHeaderKey string `json:"session_header_key"`

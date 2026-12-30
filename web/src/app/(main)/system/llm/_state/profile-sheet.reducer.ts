@@ -68,6 +68,9 @@ export type ProfileForm = {
   requestTimeout: string;
   /** Additional top-level OpenAI Responses arguments as a JSON object. */
   extraBody: string;
+  agentInstructionsScope: "profile" | "api";
+  agentInstructionsProfile: string;
+  agentInstructionsAPI: string;
   sessionHeaderMode: NonNullable<LLMProfile["session_header_mode"]>;
   sessionRecoveryMode: NonNullable<LLMProfile["session_recovery_mode"]>;
   promptCacheKeyMode: NonNullable<LLMProfile["prompt_cache_key_mode"]>;

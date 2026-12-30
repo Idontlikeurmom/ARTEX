@@ -1186,6 +1186,7 @@ func (s *Server) prepareProfileProvider(p *db.LLMProfile, cfg agent.Config) *pro
 	}
 	prov = llmrec.Wrap(prov, s.m.PG(), cfg.Model, p.Name, cfg.ThinkingType, cfg.ReasoningEffort, s.m.LLMRecordEnabled).WithFormat(cfg.Format)
 	prov = bindSideProvider(prov, cfg, p.ID, p.Name)
+	prov = wrapLLMAgentInstructions(s.m.PG(), p, prov)
 	// Wait outside both recorders so a cancelled waiter never starts a call.
 	prov = s.llmLimits.Wrap(p.ID, prov)
 	return &provEntry{name: p.Name, prov: prov, cfg: cfg}
